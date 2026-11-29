@@ -161,6 +161,7 @@ async function loadTokensList() {
                     <option value="online">📱 Online</option>
                   </select>
                   <input type="text" id="token-ref-${t.id}" placeholder="Chq/UPI No." style="display:none;width:100px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;margin-top:3px;" />
+                  <input type="date" id="token-date-${t.id}" title="Leave blank for today — only set this if the money actually came in earlier and you're just entering it now" style="width:100px;padding:4px 2px;border:1.5px solid var(--border);border-radius:6px;font-size:11px;margin-top:3px;" />
                 ` : `
                   <div>${t.payment_mode === 'online' ? `📱 Online${t.payment_ref ? `<div style="font-size:11px;color:var(--text-muted);">${t.payment_ref}</div>` : ''}` : '💵 Cash'}</div>
                   <button class="btn-sm btn-secondary" style="font-size:11px;padding:2px 6px;margin-top:3px;" onclick="editPaymentModeModal('Token','${t.id}')">✏️ Edit</button>
@@ -226,13 +227,30 @@ async function confirmTokenReceived(tokenId, splitLater, btn) {
     ? (document.getElementById(`token-ref-${tokenId}`)?.value || '').trim() || null
     : null;
 
+  // Optional backdate — left blank (meaning "today") unless the money
+  // actually came in earlier and this is just the app catching up on the
+  // paperwork (e.g. large cash counted/verified over several days, or an
+  // online payment entered a few days after it landed). Only the DATE
+  // shown on the receipt changes; the receipt NUMBER still comes from
+  // today's real next-in-line sequence via getOrAssignReceiptNo — same
+  // relationship a paper receipt book has between its pre-printed number
+  // and whatever date you happen to write on a given day.
+  const dateInput = document.getElementById(`token-date-${tokenId}`);
+  let backdatedIso = null;
+  if (dateInput?.value) {
+    const [y, m, d] = dateInput.value.split('-').map(Number);
+    const now = new Date();
+    now.setFullYear(y, m - 1, d);
+    backdatedIso = now.toISOString();
+  }
+
   // Explicit stop-and-check before it's written and printed — the mode
   // select silently defaults to Cash, so a cashier who doesn't notice/change
   // it for an Online payment produces a receipt with the wrong method on it
   // (real, repeated incidents 2026-09-08/09, corrected by hand afterward
   // each time). This is the one point that's cheap to fix after the fact
   // becomes expensive (already printed, already handed to the donor).
-  const confirmMsg = `Confirm payment method before saving:\n\n₹${enteredAmount.toLocaleString('en-IN')} received via ${paymentMode === 'online' ? 'ONLINE' : 'CASH'}${paymentRef ? ' (Ref: ' + paymentRef + ')' : ''}\n\nIs this correct?`;
+  const confirmMsg = `Confirm payment method before saving:\n\n₹${enteredAmount.toLocaleString('en-IN')} received via ${paymentMode === 'online' ? 'ONLINE' : 'CASH'}${paymentRef ? ' (Ref: ' + paymentRef + ')' : ''}${backdatedIso ? `\nReceipt will be dated ${dateInput.value.split('-').reverse().join('-')} (not today)` : ''}\n\nIs this correct?`;
   if (!confirm(confirmMsg)) return;
 
   // The row still reads "Pending" until loadTokensList() re-renders at the
@@ -256,15 +274,24 @@ async function confirmTokenReceived(tokenId, splitLater, btn) {
 
     for (const line of lines) {
       const recd = Math.round(parseFloat(line.amount) * ratio * 100) / 100;
+      const lineUpdate = { received_amount: recd, payment_mode: paymentMode, payment_ref: paymentRef };
+      if (backdatedIso) lineUpdate.created_at = backdatedIso;
       const { error } = await db.from('dr_donations')
-        .update({ received_amount: recd, payment_mode: paymentMode, payment_ref: paymentRef })
+        .update(lineUpdate)
         .eq('id', line.id);
       if (error) { showToast('Error: ' + error.message, 'error'); return; }
     }
 
     const newStatus = splitLater ? 'paid_awaiting_split' : 'paid';
+    // paid_at always records the real moment this was actually processed
+    // (never backdated) — created_at is what prints on the receipt and is
+    // the only field the backdate box touches, so there's always a clear
+    // trail distinguishing "when the money came in" from "when this was
+    // entered" if that's ever questioned.
+    const tokenUpdate = { status: newStatus, paid_at: new Date().toISOString(), payment_mode: paymentMode, payment_ref: paymentRef };
+    if (backdatedIso) tokenUpdate.created_at = backdatedIso;
     const { error: tErr } = await db.from('dr_receipt_tokens')
-      .update({ status: newStatus, paid_at: new Date().toISOString(), payment_mode: paymentMode, payment_ref: paymentRef })
+      .update(tokenUpdate)
       .eq('id', tokenId);
     if (tErr) { showToast('Error: ' + tErr.message, 'error'); return; }
 
