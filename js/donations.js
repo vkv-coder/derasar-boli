@@ -2,9 +2,11 @@
 // DERASAR BOLI - Donation Entry (Token Desk)
 // ==========================================
 // Workflow: pick/enter the donor ONCE for this visit, browse heads and
-// "+ Add" each item into a running cart, then either save the cart
-// directly (quick single entries) or "Generate Token" to bundle every
-// cart line under one token + one printed slip for the payment table.
+// "+ Add" each item into a running cart, then one of three ways to close
+// it out: "Paid Now" (money is already in hand — mark received and print
+// immediately, no extra step), "Token — Collect Later" (a pledge/auction
+// bid to be paid later, handled afterward from the Token Desk under
+// Reports), or back-entry of an already-issued handwritten paper receipt.
 
 let entryEventId = null;
 let expandedEntryHeads = {};
@@ -128,11 +130,19 @@ async function renderEntry() {
     <div class="card">
       <div class="card-title">🛒 This Visit's Items</div>
       <div id="cart-list"><p style="color:var(--text-muted);font-size:13px;">No items added yet — browse heads below and click "+ Add".</p></div>
-      <p style="font-size:12px;color:var(--text-muted);margin-top:8px;">Every donation needs a token, regardless of amount — this is what the donor takes to the cash counter to pay.</p>
-      <div id="cart-actions" style="display:none;margin-top:6px;">
-        <button class="btn-primary btn-sm" style="background:#7B1E3B;" onclick="generateTokenFromCart(this)">🎫 Generate Token</button>
+      <div id="cart-actions" style="display:none;margin-top:10px;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+          <select id="cart-paidnow-mode" onchange="toggleCartPaidNowRefInput()" style="padding:7px 4px;border:1.5px solid var(--border);border-radius:6px;font-size:13px;">
+            <option value="cash" selected>💵 Cash</option>
+            <option value="online">📱 Online</option>
+          </select>
+          <input type="text" id="cart-paidnow-ref" placeholder="Chq/UPI No." style="display:none;width:110px;padding:7px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:13px;" />
+          <button class="btn-primary btn-sm" style="background:#1B7B3B;" onclick="collectNowFromCart(this)">💰 Paid Now — Print Receipt</button>
+        </div>
+        <button class="btn-secondary btn-sm" onclick="generateTokenFromCart(this)">🎫 Token — Collect Later</button>
+        <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">Use <strong>Paid Now</strong> when the donor is paying right here, right now — it prints the receipt immediately, nothing further to do. Use <strong>Token — Collect Later</strong> only for a pledge/auction bid that will actually be paid later at the counter.</p>
         <div style="margin-top:8px;">
-          <a href="javascript:void(0)" style="font-size:12px;color:var(--text-muted);" onclick="toggleManualReceiptEntry()">📝 Back-entry for an already-issued paper receipt no.</a>
+          <a href="javascript:void(0)" style="font-size:12px;color:var(--text-muted);" onclick="toggleManualReceiptEntry()">📝 Back-entry for an already-issued (handwritten) paper receipt no.</a>
           <div id="cart-manual-receipt-row" style="display:none;margin-top:6px;gap:6px;align-items:center;">
             <input type="number" id="cart-manual-receipt-no" placeholder="Receipt No." min="1" style="width:100px;display:inline-block;" />
             <input type="date" id="cart-manual-receipt-date" title="Leave blank for today's date" style="display:inline-block;" />
@@ -972,7 +982,81 @@ async function generateTokenFromCart(btn) {
     // On success renderCartList() replaces this button (cart-actions hides
     // since the cart is now empty); on an error path above it's still on
     // screen, so re-enable it so the cashier isn't stuck.
-    if (btn && document.body.contains(btn)) { btn.disabled = false; btn.textContent = '🎫 Generate Token'; }
+    if (btn && document.body.contains(btn)) { btn.disabled = false; btn.textContent = '🎫 Token — Collect Later'; }
+  }
+}
+
+function toggleCartPaidNowRefInput() {
+  const mode = document.getElementById('cart-paidnow-mode')?.value;
+  const refInput = document.getElementById('cart-paidnow-ref');
+  if (refInput) refInput.style.display = mode === 'online' ? 'inline-block' : 'none';
+}
+
+// For a donor paying in full, right now, at this counter — skips the
+// pending-token -> Token Desk -> confirm-received detour entirely.
+// Mirrors generateManualReceiptFromCart below, except the receipt number
+// is left for the normal auto-assign RPC to hand out at print time (via
+// showCombinedTokenReceipt -> getOrAssignReceiptNo), since this is a brand
+// new payment, not a back-entered old paper receipt with its own number.
+async function collectNowFromCart(btn) {
+  if (currentCart.length === 0) { showToast('Add at least one item first', 'error'); return; }
+  const payer = getCartPayer();
+  if (!payer) return;
+  const paymentMode = document.getElementById('cart-paidnow-mode')?.value || 'cash';
+  const paymentRef = paymentMode === 'online'
+    ? (document.getElementById('cart-paidnow-ref')?.value || '').trim() || null
+    : null;
+  const receiptName = getCartReceiptName();
+  const total = currentCart.reduce((s, c) => s + c.amount, 0);
+
+  // Same stop-and-check as the Token Desk flow — see tokens.js
+  // confirmTokenReceived() for why this matters (real repeated mistakes,
+  // caught only after the receipt was already printed and handed out).
+  const confirmMsg = `Confirm payment method before saving:\n\n₹${total.toLocaleString('en-IN')} received via ${paymentMode === 'online' ? 'ONLINE' : 'CASH'}${paymentRef ? ' (Ref: ' + paymentRef + ')' : ''}\n\nIs this correct?`;
+  if (!confirm(confirmMsg)) return;
+
+  if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Saving…'; }
+
+  try {
+    const nowIso = new Date().toISOString();
+    const { data: token, error: tErr } = await db.from('dr_receipt_tokens').insert({
+      org_id: currentOrgId,
+      member_id: payer.memberId,
+      payer_name: payer.name,
+      phone: payer.phone,
+      family_no: payer.familyNo,
+      total_amount: total,
+      created_by: currentUser?.id || null,
+      status: 'paid',
+      created_at: nowIso,
+      paid_at: nowIso,
+      payment_mode: paymentMode,
+      payment_ref: paymentRef
+    }).select().single();
+    if (tErr) { showToast('Error: ' + tErr.message, 'error'); return; }
+
+    const records = buildCartRecords(payer, receiptName).map(r => ({ ...r, token_id: token.id, received_amount: r.amount, payment_mode: paymentMode, payment_ref: paymentRef, created_at: nowIso }));
+    const { data: saved, error: dErr } = await db.from('dr_donations').insert(records).select();
+    if (dErr) { showToast('Error: ' + dErr.message, 'error'); return; }
+
+    showToast('✅ Payment received — opening receipt', 'success');
+    lastSavedDonationId = saved[saved.length - 1].id;
+
+    saved.forEach((s, i) => recentEntries.unshift({ id: s.id, donor: s.donor_name, family: s.family_no || '—', phone: s.phone || '—', head: currentCart[i]?.headName || '—', amount: s.amount, munQty: s.mun_qty, passQty: s.pass_qty }));
+    updateRecentEntries();
+
+    await showCombinedTokenReceipt(token.id);
+
+    currentCart = [];
+    renderCartList();
+    resetCartDonorFields();
+    await loadDay1HeadsEntry();
+    if (entrySelectedDay) await loadDayTabHeadsEntry();
+  } finally {
+    // On success renderCartList() replaces this button (cart-actions hides
+    // since the cart is now empty); on an error path above it's still on
+    // screen, so re-enable it so the cashier isn't stuck.
+    if (btn && document.body.contains(btn)) { btn.disabled = false; btn.textContent = '💰 Paid Now — Print Receipt'; }
   }
 }
 

@@ -176,7 +176,7 @@ function renderGuide() {
       <div style="display:flex;flex-direction:column;gap:10px;">
         <div>
           <strong>💰 Donation Entry</strong>
-          <div style="font-size:12.5px;color:var(--text-muted);">Choose "Member" as donor type and use the <strong>Quick Pick</strong> dropdown to select a sample family — no need to know a name to search for. Add a boli or donation, then "Generate Token" and print or WhatsApp-share the receipt.</div>
+          <div style="font-size:12.5px;color:var(--text-muted);">Choose "Member" as donor type and use the <strong>Quick Pick</strong> dropdown to select a sample family — no need to know a name to search for. Add a boli or donation, then "💰 Paid Now" to print the receipt immediately, or "🎫 Token — Collect Later" if it's a pledge to be paid afterward.</div>
         </div>
         <div>
           <strong>📋 Heads Setup</strong>

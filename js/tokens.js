@@ -1,10 +1,11 @@
 // ==========================================
 // DERASAR BOLI - Token Desk (Received + Print)
-// Rendered as a section inside the Reports page (not its own tab) — the
-// cash-counter admin looks up a token (by name, phone, or token number —
-// every donation gets a token regardless of amount, so this is the only
-// lookup path into "pending"), confirms cash received, and prints
-// immediately for the common single-name case, or defers to
+// Rendered as a section inside the Reports page (not its own tab). Entry
+// page's "Paid Now" button bypasses this screen entirely for same-counter
+// payments — what lands here is only genuine pending tokens from "Token —
+// Collect Later" (a pledge/auction bid to be paid afterward). The admin
+// looks one up (by name, phone, or token number), confirms cash received,
+// and prints immediately for the common single-name case, or defers to
 // split-allocation for large auction amounts where the donor wants the
 // receipt divided across family names.
 // ==========================================

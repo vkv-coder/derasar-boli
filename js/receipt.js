@@ -673,8 +673,9 @@ async function showDonationReceipt(donationId) {
   }
   if (block.legacyReceiptId) { await showReceiptById(block.legacyReceiptId, false); return; }
   // A donation entered through the normal flow always belongs to a token
-  // (the app requires one regardless of amount) — that token is the real
-  // receipt, with its own receipt_no. Without this check, clicking 🧾 here
+  // (both "Paid Now" and "Token — Collect Later" create one under the
+  // hood) — that token is the real receipt, with its own receipt_no.
+  // Without this check, clicking 🧾 here
   // on a token-bundled line stamped a SEPARATE standalone receipt_no
   // directly onto this one donation row, alongside the token's real number
   // — two receipt numbers for one payment. Real incident 2026-09-09:
