@@ -520,6 +520,7 @@ async function loadGeneralHeadsEntry() {
     .from('dr_general_heads')
     .select('*')
     .eq('org_id', currentOrgId)
+    .eq('show_in_entry', true)
     .order('display_order');
 
   const el = document.getElementById('general-heads-entry');

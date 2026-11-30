@@ -594,7 +594,12 @@ function feeTypeBadge(feeType, unitPrice) {
   return '';
 }
 
-function showHeadPropertiesModal(table, id, name, ownMode, inheritedFrom, category, pricingType, feeType, unitPrice) {
+function hiddenFromEntryBadge(showInEntry) {
+  if (showInEntry === false) return ' <span style="font-size:10px;font-weight:700;background:#ECEFF1;color:#546E7A;padding:2px 6px;border-radius:8px;">Hidden from Entry</span>';
+  return '';
+}
+
+function showHeadPropertiesModal(table, id, name, ownMode, inheritedFrom, category, pricingType, feeType, unitPrice, showInEntry) {
   const inheritedLabel = inheritedFrom === 'mun' ? 'Mun' : inheritedFrom === 'aani' ? 'Aani' : '₹ Rupees';
   showModal(`
     <div class="modal-title">⚙ Properties — ${name}</div>
@@ -628,6 +633,13 @@ function showHeadPropertiesModal(table, id, name, ownMode, inheritedFrom, catego
       <label>Price (₹) <span id="head-unit-price-suffix" style="font-weight:400;color:var(--text-muted);">${feeType === 'pass' ? 'per pass' : 'per family'}</span></label>
       <input type="number" id="head-unit-price-input" value="${unitPrice || ''}" placeholder="e.g. 200" min="0" />
     </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;">
+        <input type="checkbox" id="head-show-in-entry" style="width:auto;" ${showInEntry !== false ? 'checked' : ''} />
+        Show this head on the Donation Entry screen
+      </label>
+      <p style="font-size:11px;color:var(--text-muted);margin-top:4px;">Uncheck to hide it from day-to-day entry without deleting it — useful for heads kept for records/reports only.</p>
+    </div>
     ` : ''}
     <div class="modal-actions">
       <button class="btn-primary" onclick="saveHeadProperties('${table}','${id}')">Save</button>
@@ -659,6 +671,9 @@ async function saveHeadProperties(table, id) {
     update.fee_type = fee_type;
     update.unit_price = unit_price;
   }
+
+  const showInEntryCheckbox = document.getElementById('head-show-in-entry');
+  if (showInEntryCheckbox) update.show_in_entry = showInEntryCheckbox.checked;
 
   const { error } = await db.from(table)
     .update(update)
@@ -707,11 +722,11 @@ function renderGeneralMainHead(head, num, subHeads) {
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#ffffff;cursor:pointer;"
            onclick="toggleGeneralHead('${head.id}')">
         <strong style="color:var(--primary);font-size:15px;">
-          ${hasSubHeads ? (isExpanded ? '▼' : '▶') : '◦'} ${num}. ${head.name}${unitBadge(myUnit)}${categoryBadge(head.category)}${feeTypeBadge(head.fee_type, head.unit_price)}
+          ${hasSubHeads ? (isExpanded ? '▼' : '▶') : '◦'} ${num}. ${head.name}${unitBadge(myUnit)}${categoryBadge(head.category)}${feeTypeBadge(head.fee_type, head.unit_price)}${hiddenFromEntryBadge(head.show_in_entry)}
           ${hasSubHeads ? `<span style="font-size:11px;font-weight:400;color:var(--text-muted);"> (${mySubHeads.length} sub)</span>` : ''}
         </strong>
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
-          <button class="btn-sm btn-secondary" onclick="showHeadPropertiesModal('dr_general_heads','${head.id}','${head.name.replace(/'/g,"\\'")}','${head.unit_mode || ''}','rupees','${head.category || ''}','${head.pricing_type || 'fixed'}','${head.fee_type || ''}',${head.unit_price || 'null'})">⚙</button>
+          <button class="btn-sm btn-secondary" onclick="showHeadPropertiesModal('dr_general_heads','${head.id}','${head.name.replace(/'/g,"\\'")}','${head.unit_mode || ''}','rupees','${head.category || ''}','${head.pricing_type || 'fixed'}','${head.fee_type || ''}',${head.unit_price || 'null'},${head.show_in_entry !== false})">⚙</button>
           <button class="btn-sm btn-secondary" onclick="showAddGeneralSubHeadModal('${head.id}','${head.name.replace(/'/g,"\\'")}')">+ Sub</button>
           <button class="btn-sm btn-secondary" onclick="showEditGeneralHeadModal('${head.id}','${head.name.replace(/'/g,"\\'")}')">Edit</button>
           <button class="btn-sm btn-danger" onclick="deleteGeneralHead('${head.id}')">Delete</button>
@@ -723,9 +738,9 @@ function renderGeneralMainHead(head, num, subHeads) {
             const subUnit = effectiveUnit(sub.unit_mode, myUnit);
             return `
             <div class="list-item" style="padding:6px 0;display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:13px;color:var(--text);">└ ${sub.name}${unitBadge(subUnit)}${categoryBadge(sub.category)}${feeTypeBadge(sub.fee_type, sub.unit_price)}</span>
+              <span style="font-size:13px;color:var(--text);">└ ${sub.name}${unitBadge(subUnit)}${categoryBadge(sub.category)}${feeTypeBadge(sub.fee_type, sub.unit_price)}${hiddenFromEntryBadge(sub.show_in_entry)}</span>
               <div style="display:flex;gap:6px;">
-                <button class="btn-sm btn-secondary" onclick="showHeadPropertiesModal('dr_general_heads','${sub.id}','${sub.name.replace(/'/g,"\\'")}','${sub.unit_mode || ''}','${myUnit}','${sub.category || ''}','${sub.pricing_type || 'fixed'}','${sub.fee_type || ''}',${sub.unit_price || 'null'})">⚙</button>
+                <button class="btn-sm btn-secondary" onclick="showHeadPropertiesModal('dr_general_heads','${sub.id}','${sub.name.replace(/'/g,"\\'")}','${sub.unit_mode || ''}','${myUnit}','${sub.category || ''}','${sub.pricing_type || 'fixed'}','${sub.fee_type || ''}',${sub.unit_price || 'null'},${sub.show_in_entry !== false})">⚙</button>
                 <button class="btn-sm btn-secondary" onclick="showEditGeneralHeadModal('${sub.id}','${sub.name.replace(/'/g,"\\'")}')">Edit</button>
                 <button class="btn-sm btn-danger" onclick="deleteGeneralHead('${sub.id}')">✕</button>
               </div>
