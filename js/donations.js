@@ -216,6 +216,7 @@ async function loadDay1HeadsEntry() {
     .select('*')
     .eq('org_id', currentOrgId)
     .eq('paryushan_day', 1)
+    .eq('show_in_entry', true)
     .order('display_order');
 
   if (error) {
@@ -357,7 +358,7 @@ async function loadDayTabHeadsEntry() {
   el.innerHTML = 'Loading...';
 
   const [{ data: genHeads, error: genErr }, { data: swHeads, error: swErr }] = await Promise.all([
-    db.from('dr_general_heads').select('*').eq('org_id', currentOrgId).eq('paryushan_day', day).order('display_order'),
+    db.from('dr_general_heads').select('*').eq('org_id', currentOrgId).eq('paryushan_day', day).eq('show_in_entry', true).order('display_order'),
     db.from('dr_swapna').select('*').eq('org_id', currentOrgId).eq('paryushan_day', day).order('sort_order')
   ]);
 
