@@ -544,14 +544,15 @@ async function loadGeneralHeadsEntry() {
     return `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
       <span style="font-size:14px;color:var(--text);">${h.name}${entryUnitBadge(myUnit)}</span>
-      <button class="btn-accent btn-sm" onclick="showAddToCartModal('${h.id}','${h.name.replace(/'/g,"\\'")}','general','${myUnit}')">+ Add</button>
+      <button class="btn-accent btn-sm" onclick="showAddToCartModal('${h.id}','${h.name.replace(/'/g,"\\'")}','general','${myUnit}',${h.note_prompt ? `'${h.note_prompt.replace(/'/g,"\\'")}'` : 'null'})">+ Add</button>
     </div>
   `; }).join('');
 }
 
 // ========== ADD-TO-CART MODAL (amount/qty only — donor is set once per visit) ==========
-function showAddToCartModal(headId, headName, headType, unitMode) {
+function showAddToCartModal(headId, headName, headType, unitMode, notePrompt) {
   const resolved = resolveHeadUnit(unitMode);
+  const notePromptEsc = notePrompt ? notePrompt.replace(/'/g,"\\'") : null;
 
   showModal(`
     <div class="modal-title">+ Add to Cart</div>
@@ -572,8 +573,15 @@ function showAddToCartModal(headId, headName, headType, unitMode) {
       </div>
     `}
 
+    ${notePrompt ? `
+      <div class="form-group">
+        <label>${notePrompt} (optional)</label>
+        <input type="text" id="cart-item-note" placeholder="${notePrompt}" />
+      </div>
+    ` : ''}
+
     <div class="modal-actions">
-      <button class="btn-primary" onclick="addToCart('${headId}','${headName.replace(/'/g,"\\'")}','${headType}','${resolved.mode}',${resolved.rate || 'null'})">+ Add</button>
+      <button class="btn-primary" onclick="addToCart('${headId}','${headName.replace(/'/g,"\\'")}','${headType}','${resolved.mode}',${resolved.rate || 'null'}${notePromptEsc ? `,'${notePromptEsc}'` : ',null'})">+ Add</button>
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
     </div>
   `);
@@ -589,7 +597,7 @@ function updateCartItemPreview() {
   previewEl.textContent = `@ ₹${rate}/${unit} = ₹${(qty * rate).toLocaleString('en-IN')}`;
 }
 
-function addToCart(headId, headName, headType, unit, rate) {
+function addToCart(headId, headName, headType, unit, rate, notePrompt) {
   let amount, qty = null;
   if (unit === 'rupees') {
     amount = parseFloat(document.getElementById('cart-item-amount').value);
@@ -599,8 +607,9 @@ function addToCart(headId, headName, headType, unit, rate) {
     if (!qty || qty <= 0) { showToast(`Enter a valid ${unit} quantity`, 'error'); return; }
     amount = qty * rate;
   }
+  const noteText = notePrompt ? (document.getElementById('cart-item-note')?.value || '').trim() : '';
 
-  currentCart.push({ headId, headName, headType, amount, qty, unit, rate });
+  currentCart.push({ headId, headName, headType, amount, qty, unit, rate, notePrompt: notePrompt || null, noteText: noteText || null });
   closeModal();
   renderCartList();
 }
@@ -629,7 +638,7 @@ function renderCartList() {
         <tbody>
           ${currentCart.map((c, i) => `
             <tr>
-              <td style="font-size:13px;">${c.headName}${c.qty ? `<div style="font-size:11px;color:var(--text-muted);">${c.qty} ${c.unit}</div>` : ''}${c.passQty ? `<div style="font-size:11px;color:var(--text-muted);">${c.passQty} pass${c.passQty === 1 ? '' : 'es'}</div>` : ''}</td>
+              <td style="font-size:13px;">${c.headName}${c.qty ? `<div style="font-size:11px;color:var(--text-muted);">${c.qty} ${c.unit}</div>` : ''}${c.passQty ? `<div style="font-size:11px;color:var(--text-muted);">${c.passQty} pass${c.passQty === 1 ? '' : 'es'}</div>` : ''}${c.noteText ? `<div style="font-size:11px;color:var(--text-muted);">${c.notePrompt}: ${c.noteText}</div>` : ''}</td>
               <td><strong>${formatAmount(c.amount)}</strong></td>
               <td><button class="btn-sm btn-danger" onclick="removeCartItem(${i})">✕</button></td>
             </tr>
@@ -932,6 +941,7 @@ function buildCartRecords(payer, receiptName) {
     aani_qty: c.unit === 'aani' ? c.qty : null,
     rate_per_aani_used: c.unit === 'aani' ? c.rate : null,
     pass_qty: c.passQty || null,
+    note: (c.notePrompt && c.noteText) ? (c.notePrompt + ': ' + c.noteText) : null,
     entered_by: currentUser?.id || null
   }));
 }

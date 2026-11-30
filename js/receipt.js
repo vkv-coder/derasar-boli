@@ -752,7 +752,7 @@ async function buildTokenReceiptBlock(tokenId) {
       const { data: s } = await db.from('dr_swapna').select('name').eq('id', d.swapna_id).single();
       headName = s?.name || 'Swapna';
     }
-    rows.push({ sno: sno++, headName: headName + (itemName ? ' → ' + itemName : ''), amount: parseFloat(d.amount), munQty: d.mun_qty, aaniQty: d.aani_qty, passQty: d.pass_qty });
+    rows.push({ sno: sno++, headName: headName + (itemName ? ' → ' + itemName : ''), amount: parseFloat(d.amount), munQty: d.mun_qty, aaniQty: d.aani_qty, passQty: d.pass_qty, note: d.note });
   }
 
   const dt = new Date(t.created_at);
@@ -765,7 +765,7 @@ async function buildTokenReceiptBlock(tokenId) {
   const tableRows = rows.map(r => `
     <tr>
       <td style="text-align:center;color:#888;">${r.sno}</td>
-      <td>${r.headName}${r.munQty ? `<br><span style="font-size:10px;color:#888;">${r.munQty} mun</span>` : ''}${r.aaniQty ? `<br><span style="font-size:10px;color:#888;">${r.aaniQty} aani</span>` : ''}${r.passQty ? `<br><span style="font-size:10px;color:#888;">${r.passQty} pass${r.passQty === 1 ? '' : 'es'}</span>` : ''}</td>
+      <td>${r.headName}${r.munQty ? `<br><span style="font-size:10px;color:#888;">${r.munQty} mun</span>` : ''}${r.aaniQty ? `<br><span style="font-size:10px;color:#888;">${r.aaniQty} aani</span>` : ''}${r.passQty ? `<br><span style="font-size:10px;color:#888;">${r.passQty} pass${r.passQty === 1 ? '' : 'es'}</span>` : ''}${r.note ? `<br><span style="font-size:10px;color:#888;">${r.note}</span>` : ''}</td>
       <td>₹ ${r.amount.toLocaleString('en-IN')}</td>
     </tr>`).join('');
 
