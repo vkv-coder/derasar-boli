@@ -186,6 +186,18 @@ async function renderEntry() {
       <div id="day1-heads-entry">Loading...</div>
     </div>
 
+    <!-- Heads marked "hidden from entry" (show_in_entry=false) still need
+         an occasional way in — e.g. a kept-but-uncommon head like
+         Membership Fee that isn't part of a Sangh's everyday 13 but still
+         needs a donation recorded against it sometimes. Collapsed by
+         default, and the whole card hides itself if an org has none. -->
+    <div class="card" id="more-heads-card" style="display:none;">
+      <div class="section-header" style="cursor:pointer;" onclick="toggleMoreHeadsEntry()">
+        <h3><span id="more-heads-chevron">▸</span> More Heads</h3>
+      </div>
+      <div id="more-heads-entry" style="display:none;"></div>
+    </div>
+
     <!-- Recent entries -->
     <div class="card">
       <div class="card-title">Recent Entries (This Session)</div>
@@ -204,6 +216,7 @@ async function renderEntry() {
   entrySelectedDay = null;
   if (window.isDemoMode) loadQuickPickMembers();
   await loadDay1HeadsEntry();
+  await loadMoreHeadsEntry();
 }
 
 // ========== DAY 1 HEADS (always visible) ==========
@@ -248,6 +261,58 @@ async function loadDay1HeadsEntry() {
   `; }).join('');
 }
 
+function toggleMoreHeadsEntry() {
+  const body = document.getElementById('more-heads-entry');
+  const chevron = document.getElementById('more-heads-chevron');
+  if (!body) return;
+  const showing = body.style.display !== 'none';
+  body.style.display = showing ? 'none' : 'block';
+  if (chevron) chevron.textContent = showing ? '▸' : '▾';
+}
+
+// Heads marked show_in_entry=false (kept for records/reports, hidden from
+// day-to-day entry) still need an occasional way in - e.g. a kept-but-rare
+// head someone still pays against once in a while. Collapsed behind a
+// "More Heads" toggle instead of cluttering the main list; hides the
+// whole card for any org with none (the normal case everywhere else).
+async function loadMoreHeadsEntry() {
+  const card = document.getElementById('more-heads-card');
+  if (!card) return;
+
+  // Needs every head, not just the hidden ones, so a hidden sub-head
+  // whose parent is a normally-visible head (e.g. Membership Fee under
+  // શ્રી સાધારણ ખાતે) still resolves its inherited unit correctly.
+  const { data: allHeads, error } = await db
+    .from('dr_general_heads')
+    .select('*')
+    .eq('org_id', currentOrgId)
+    .order('display_order');
+
+  if (error || !allHeads) { card.style.display = 'none'; return; }
+  const hidden = allHeads.filter(h => h.show_in_entry === false);
+  if (hidden.length === 0) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+
+  const rootUnit = entryBoliMode === 'mun' ? 'mun' : entryBoliMode === 'aani' ? 'aani' : 'rupees';
+  const byId = {};
+  allHeads.forEach(h => { byId[h.id] = h; });
+  const resolveUnit = h => {
+    if (h.unit_mode === 'mun' || h.unit_mode === 'rupees' || h.unit_mode === 'aani') return h.unit_mode;
+    const parent = h.parent_id ? byId[h.parent_id] : null;
+    return parent ? resolveUnit(parent) : rootUnit;
+  };
+
+  const el = document.getElementById('more-heads-entry');
+  el.innerHTML = hidden.map(h => {
+    const myUnit = resolveUnit(h);
+    return `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
+      <span style="font-size:14px;color:var(--text);">${h.name}${entryUnitBadge(myUnit)}${feeHeadEntryBadge(h)}</span>
+      ${feeHeadAddButton(h, myUnit)}
+    </div>
+  `; }).join('');
+}
+
 // ========== FEE / PASS HEADS (fixed yearly fee, or fixed price × qty) ==========
 // A head can be flagged (via ⚙ Properties in Heads Setup) as a Membership
 // Fee (one fixed amount/family/year, no typing needed at the counter — and
@@ -270,7 +335,8 @@ function feeHeadAddButton(h, myUnit, headType) {
   if (h.fee_type === 'pass') {
     return `<button class="btn-accent btn-sm" style="background:#1565C0;" onclick="showAddPassToCartModal('${h.id}','${nameEsc}',${h.unit_price || 0})">+ Add</button>`;
   }
-  return `<button class="btn-accent btn-sm" onclick="showAddToCartModal('${h.id}','${nameEsc}','${headType || 'general'}','${myUnit}')">+ Add</button>`;
+  const noteArg = h.note_prompt ? `'${h.note_prompt.replace(/'/g,"\\'")}'` : 'null';
+  return `<button class="btn-accent btn-sm" onclick="showAddToCartModal('${h.id}','${nameEsc}','${headType || 'general'}','${myUnit}',${noteArg})">+ Add</button>`;
 }
 
 // Membership Fee adds straight to the cart at the fixed price — no amount
@@ -369,8 +435,8 @@ async function loadDayTabHeadsEntry() {
   }
 
   const items = [
-    ...(genHeads || []).map(h => ({ id: h.id, name: h.name, headType: 'general', unitMode: h.unit_mode, feeType: h.fee_type, unitPrice: h.unit_price })),
-    ...(swHeads || []).map(h => ({ id: h.id, name: h.name, headType: 'swapna', unitMode: h.unit_mode, feeType: null, unitPrice: null }))
+    ...(genHeads || []).map(h => ({ id: h.id, name: h.name, headType: 'general', unitMode: h.unit_mode, feeType: h.fee_type, unitPrice: h.unit_price, notePrompt: h.note_prompt })),
+    ...(swHeads || []).map(h => ({ id: h.id, name: h.name, headType: 'swapna', unitMode: h.unit_mode, feeType: null, unitPrice: null, notePrompt: null }))
   ];
 
   if (items.length === 0) {
@@ -384,7 +450,7 @@ async function loadDayTabHeadsEntry() {
     return `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
       <span style="font-size:14px;color:var(--text);">${it.name}${entryUnitBadge(myUnit)}${feeHeadEntryBadge({ fee_type: it.feeType, unit_price: it.unitPrice })}</span>
-      ${feeHeadAddButton({ id: it.id, name: it.name, fee_type: it.feeType, unit_price: it.unitPrice }, myUnit, it.headType)}
+      ${feeHeadAddButton({ id: it.id, name: it.name, fee_type: it.feeType, unit_price: it.unitPrice, note_prompt: it.notePrompt }, myUnit, it.headType)}
     </div>
   `; }).join('') + `</div>`;
 }

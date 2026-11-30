@@ -2,7 +2,7 @@
 // DERASAR BOLI - Service Worker
 // ==========================================
 
-const CACHE_NAME = 'derasar-boli-v178';
+const CACHE_NAME = 'derasar-boli-v179';
 const ASSETS = [
   '/',
   '/index.html',
