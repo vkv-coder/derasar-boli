@@ -1226,6 +1226,13 @@ async function generateManualReceiptFromCart(btn) {
     }).select().single();
     if (tErr) { showToast('Error: ' + tErr.message, 'error'); return; }
 
+    // Push the auto-assign counter past this manually-claimed number —
+    // without this, a later normal entry's auto-assigned number can
+    // naturally arrive at the same number again (real collision hit
+    // 2026-11-30: a manual back-entry claimed #319, the counter was never
+    // told, and #319 got auto-assigned a second time two months later).
+    await db.rpc('dr_bump_receipt_counter', { p_org_id: currentOrgId, p_used_no: manualNo });
+
     const records = buildCartRecords(payer, receiptName).map(r => ({ ...r, token_id: token.id, received_amount: r.amount, payment_mode: paymentMode, payment_ref: paymentRef, created_at: nowIso }));
     const { data: saved, error: dErr } = await db.from('dr_donations').insert(records).select();
     if (dErr) { showToast('Error: ' + dErr.message, 'error'); return; }
