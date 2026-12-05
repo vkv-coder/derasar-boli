@@ -16,15 +16,19 @@ function todayISO() {
 async function loadActiveFunctions() {
   const { data, error } = await db.from('dr_functions')
     .select('*').eq('org_id', currentOrgId).gte('event_date', todayISO()).order('event_date');
-  if (error) { console.error(error); return []; }
-  return data || [];
+  if (error) { console.error(error); return { functions: [], error }; }
+  return { functions: data || [], error: null };
 }
 
 // ---------- Admin: manage functions (Heads Setup screen) ----------
 async function loadFunctionsList() {
   const el = document.getElementById('functions-list');
   if (!el) return;
-  const functions = await loadActiveFunctions();
+  const { functions, error: loadErr } = await loadActiveFunctions();
+  if (loadErr) {
+    el.innerHTML = `<p class="error-msg">Could not load events. Please try again.</p>`;
+    return;
+  }
   if (functions.length === 0) {
     el.innerHTML = `<p style="font-size:12px;color:var(--text-muted);">No upcoming events. Add one below.</p>`;
     return;
@@ -113,11 +117,14 @@ async function deleteFunction(id) {
 // family view (gate check). memberCount is shown alongside each input
 // as a reminder of the family's total size.
 async function buildFamilyPassesHTML(familyNo, memberCount) {
-  const [functions, { data: passes }] = await Promise.all([
+  const [{ functions, error: loadErr }, { data: passes }] = await Promise.all([
     loadActiveFunctions(),
     db.from('dr_function_passes').select('*').eq('org_id', currentOrgId).eq('family_no', familyNo)
   ]);
 
+  if (loadErr) {
+    return `<p class="error-msg">Could not load events. Please try again.</p>`;
+  }
   if (functions.length === 0) {
     return `<p style="font-size:12px;color:var(--text-muted);">No upcoming events.</p>`;
   }

@@ -18,16 +18,21 @@ function canOverrideLock() {
 }
 
 async function getLockedThroughDate() {
-  const { data } = await db.from('dr_organizations').select('locked_through_date').eq('id', currentOrgId).single();
-  return data?.locked_through_date || null;
+  const { data, error } = await db.from('dr_organizations').select('locked_through_date').eq('id', currentOrgId).single();
+  return { lockedThrough: data?.locked_through_date || null, error };
 }
 
 // dateStr can be a full ISO timestamp or a plain date - only the date part matters.
+// Fails closed (reports locked) if the lock date itself couldn't be fetched,
+// rather than silently treating "couldn't check" the same as "not locked" -
+// the real enforcement is server-side RLS anyway (see file header), so this
+// only affects whether the admin gets a clear message before that happens.
 async function isDateLocked(dateStr) {
-  if (!dateStr) return false;
-  const lockedThrough = await getLockedThroughDate();
-  if (!lockedThrough) return false;
-  return dateStr.slice(0, 10) <= lockedThrough;
+  if (!dateStr) return { locked: false };
+  const { lockedThrough, error } = await getLockedThroughDate();
+  if (error) return { locked: true, checkFailed: true };
+  if (!lockedThrough) return { locked: false };
+  return { locked: dateStr.slice(0, 10) <= lockedThrough };
 }
 
 // Call before any edit/void/cancel touching an existing dated entry. Shows
@@ -35,8 +40,11 @@ async function isDateLocked(dateStr) {
 // override; returns false (proceed) otherwise.
 async function guardLockedEdit(dateStr) {
   if (canOverrideLock()) return false;
-  if (await isDateLocked(dateStr)) {
-    showToast('This entry is locked (dated on/before the lock date). Ask an authorized admin to correct it.', 'error');
+  const { locked, checkFailed } = await isDateLocked(dateStr);
+  if (locked) {
+    showToast(checkFailed
+      ? 'Could not confirm the lock status. Please try again.'
+      : 'This entry is locked (dated on/before the lock date). Ask an authorized admin to correct it.', 'error');
     return true;
   }
   return false;
@@ -45,7 +53,11 @@ async function guardLockedEdit(dateStr) {
 async function loadLockControlSection() {
   const el = document.getElementById('lock-control-container');
   if (!el) return;
-  const lockedThrough = await getLockedThroughDate();
+  const { lockedThrough, error } = await getLockedThroughDate();
+  if (error) {
+    el.innerHTML = `<p class="error-msg">Could not load lock status. Please try again.</p>`;
+    return;
+  }
   if (!canOverrideLock()) {
     el.innerHTML = lockedThrough
       ? `<p style="font-size:13px;">🔒 Entries locked through <strong>${new Date(lockedThrough).toLocaleDateString('en-IN')}</strong>. Contact an authorized admin for corrections before this date.</p>`

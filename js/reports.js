@@ -62,7 +62,7 @@ async function renderLive() {
 async function loadLiveData() {
   const el = document.getElementById('live-content');
 
-  const { data: donations } = await db
+  const { data: donations, error: donationsErr } = await db
     .from('dr_donations')
     .select('*')
     .eq('org_id', currentOrgId)
@@ -76,7 +76,7 @@ async function loadLiveData() {
   // sort - PostgREST doesn't order nested resources from a single
   // .order() call, so sort each auction's items client-side same as
   // donations.js already does elsewhere.
-  const { data: swapnas } = await db
+  const { data: swapnas, error: swapnasErr } = await db
     .from('dr_swapna')
     .select('*, dr_swapna_items(*)')
     .eq('org_id', currentOrgId)
@@ -86,13 +86,16 @@ async function loadLiveData() {
   });
 
   // General heads have no event_id of their own — fetch by org, not event.
-  const { data: generalHeads } = await db
+  const { data: generalHeads, error: generalHeadsErr } = await db
     .from('dr_general_heads')
     .select('*')
     .eq('org_id', currentOrgId)
     .order('display_order');
 
-  if (!donations) return;
+  if (donationsErr || swapnasErr || generalHeadsErr || !donations) {
+    el.innerHTML = `<div class="card"><p class="error-msg">Could not load Live View data. Please try again.</p></div>`;
+    return;
+  }
 
   // Calculate totals
   // "total" = amount pledged/entered (dr_donations.amount, recorded at

@@ -26,12 +26,16 @@ async function renderMembers() {
 }
 
 async function loadMembersStats() {
-  const [{ data }, { data: individuals }] = await Promise.all([
+  const [{ data, error }, { data: individuals }] = await Promise.all([
     db.from('dr_members').select('family_no, phone_no, family_member_count').eq('org_id', currentOrgId),
     db.from('dr_family_individuals').select('family_no').eq('org_id', currentOrgId)
   ]);
   const el = document.getElementById('members-stats');
-  if (!el || !data) return;
+  if (!el) return;
+  if (error || !data) {
+    el.innerHTML = `<div class="error-msg">Could not load member stats.</div>`;
+    return;
+  }
   const individualCounts = {};
   (individuals || []).forEach(p => { individualCounts[p.family_no] = (individualCounts[p.family_no] || 0) + 1; });
   const uniqueFamilies = new Set(data.map(m => m.family_no).filter(Boolean)).size;

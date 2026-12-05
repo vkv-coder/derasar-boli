@@ -20,7 +20,12 @@ const DR_CATEGORIES = [
 
 async function renderHeads() {
   const content = document.getElementById('page-content');
-  const { data: orgData } = await db.from('dr_organizations').select('boli_unit_mode, rate_per_mun, rate_per_aani, split_receipt_threshold').eq('id', currentOrgId).single();
+  const { data: orgData, error: orgErr } = await db.from('dr_organizations').select('boli_unit_mode, rate_per_mun, rate_per_aani, split_receipt_threshold').eq('id', currentOrgId).single();
+
+  if (orgErr) {
+    content.innerHTML = `<div class="card"><p class="error-msg">Could not load Boli Unit settings. Please try again.</p></div>`;
+    return;
+  }
 
   orgBoliUnitMode = orgData?.boli_unit_mode || 'rupees';
   orgRatePerMun = orgData?.rate_per_mun ?? null;
@@ -89,12 +94,22 @@ async function loadMasterHeadsList() {
   const el = document.getElementById('master-heads-list');
   if (!el) return;
 
-  const [{ data: generalHeads }, { data: swapnaHeads }, { data: swapnaItems }, { data: events }] = await Promise.all([
+  const [
+    { data: generalHeads, error: generalHeadsErr },
+    { data: swapnaHeads, error: swapnaHeadsErr },
+    { data: swapnaItems, error: swapnaItemsErr },
+    { data: events, error: eventsErr }
+  ] = await Promise.all([
     db.from('dr_general_heads').select('*').eq('org_id', currentOrgId).order('display_order'),
     db.from('dr_swapna').select('*').eq('org_id', currentOrgId).order('sort_order'),
     db.from('dr_swapna_items').select('*').eq('org_id', currentOrgId).order('sort_order'),
     db.from('dr_events').select('id, name').eq('org_id', currentOrgId)
   ]);
+
+  if (generalHeadsErr || swapnaHeadsErr || swapnaItemsErr || eventsErr) {
+    el.innerHTML = `<p class="error-msg">Could not load the master list. Please try again.</p>`;
+    return;
+  }
 
   const eventById = {};
   (events || []).forEach(e => { eventById[e.id] = e.name; });

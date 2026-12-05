@@ -27,6 +27,10 @@ async function loadUsersList() {
     .order('created_at');
 
   const el = document.getElementById('users-list');
+  if (error) {
+    el.innerHTML = `<div class="empty-state"><p class="error-msg">Could not load users. Please try again.</p></div>`;
+    return;
+  }
   if (!users || users.length === 0) {
     el.innerHTML = `<div class="empty-state"><div class="empty-icon">👤</div><p>No users found.</p></div>`;
     return;
