@@ -24,7 +24,11 @@ async function loadEventsList() {
     .order('created_at', { ascending: false });
 
   const el = document.getElementById('events-list');
-  if (error || !data || data.length === 0) {
+  if (error) {
+    el.innerHTML = `<div class="empty-state"><p class="error-msg">Could not load events. Please try again.</p></div>`;
+    return;
+  }
+  if (!data || data.length === 0) {
     el.innerHTML = `<div class="empty-state"><div class="empty-icon">📅</div><p>No events yet. Create your first event.</p></div>`;
     return;
   }
