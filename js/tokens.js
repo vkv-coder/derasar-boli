@@ -84,11 +84,13 @@ async function loadTokensList() {
   // Allocated tokens don't just vanish — they stay on this list until every
   // split receipt has actually been printed (dr_token_splits.receipt_no is
   // only set once showSplitReceipt() runs for that row), not merely allocated.
-  const { data: allocatedTokens } = await db.from('dr_receipt_tokens')
+  const { data: allocatedTokens, error: allocatedErr } = await db.from('dr_receipt_tokens')
     .select('*, dr_token_splits(id, receipt_no)')
     .eq('org_id', currentOrgId)
     .eq('status', 'allocated')
     .order('created_at', { ascending: false });
+
+  if (allocatedErr) { el.innerHTML = `<p style="color:var(--danger);">Error: ${allocatedErr.message}</p>`; return; }
 
   const incompletePrint = (allocatedTokens || [])
     .filter(t => (t.dr_token_splits || []).some(s => !s.receipt_no))

@@ -1291,7 +1291,7 @@ async function loadReceiptRegister() {
   // gap like that surfaces instead of silently hiding a real receipt.
   const orFilter = `and(receipt_no_assigned_at.gte.${fromTs},receipt_no_assigned_at.lte.${toTs}),and(receipt_no_assigned_at.is.null,created_at.gte.${fromTs},created_at.lte.${toTs})`;
 
-  const [{ data: tokens }, { data: splits }, { data: donations }] = await Promise.all([
+  const registerResults = await Promise.all([
     db.from('dr_receipt_tokens').select('id, receipt_no, receipt_no_assigned_at, created_at, payer_name, total_amount, payment_mode, status')
       .eq('org_id', currentOrgId).not('receipt_no', 'is', null).or(orFilter),
     db.from('dr_token_splits').select('id, receipt_no, receipt_no_assigned_at, created_at, name, amount, payment_mode')
@@ -1299,6 +1299,14 @@ async function loadReceiptRegister() {
     db.from('dr_donations').select('id, receipt_no, receipt_no_assigned_at, created_at, donor_name, receipt_name, amount, payment_mode')
       .eq('org_id', currentOrgId).not('receipt_no', 'is', null).or(orFilter)
   ]);
+  const registerFirstError = registerResults.find(r => r.error)?.error;
+  if (registerFirstError) {
+    registerRows = null;
+    const el = document.getElementById('register-table-container');
+    if (el) el.innerHTML = `<p style="color:var(--err);font-size:13px;">Could not load the Receipt Register (${registerFirstError.message}) - please try again. This is NOT "no receipts in this range", do not trust any gap/total shown until this reloads successfully.</p>`;
+    return;
+  }
+  const [{ data: tokens }, { data: splits }, { data: donations }] = registerResults;
 
   registerRows = [
     // A token with status='allocated' has already been split — its real

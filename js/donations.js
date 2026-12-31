@@ -50,7 +50,7 @@ function entryUnitBadge(resolvedUnit) {
 async function renderEntry() {
   const content = document.getElementById('page-content');
 
-  const [{ data: events }, { data: orgData }] = await Promise.all([
+  const [{ data: events, error: eventsErr }, { data: orgData, error: orgErr }] = await Promise.all([
     db.from('dr_events')
       .select('*')
       .eq('is_live', true)
@@ -58,6 +58,11 @@ async function renderEntry() {
       .order('created_at', { ascending: false }),
     db.from('dr_organizations').select('boli_unit_mode, rate_per_mun, rate_per_aani, split_receipt_threshold').eq('id', currentOrgId).single()
   ]);
+
+  if (eventsErr || orgErr) {
+    content.innerHTML = `<div class="error-msg">Could not load donation entry settings - please try again. (Do NOT enter donations until this loads correctly, the unit/rate shown may be wrong.)</div>`;
+    return;
+  }
 
   entryBoliMode = orgData?.boli_unit_mode || 'rupees';
   entryBoliRate = orgData?.rate_per_mun ?? null;
@@ -468,7 +473,12 @@ async function loadEventHeadsEntry() {
     .eq('org_id', currentOrgId)
     .order('sort_order');
 
-  if (error || !data || data.length === 0) {
+  if (error) {
+    console.error('loadEventHeadsEntry failed:', error.message);
+    el.innerHTML = `<p style="color:#D32F2F;font-size:13px;">Could not load heads for this event (${error.message}). Please refresh.</p>`;
+    return;
+  }
+  if (!data || data.length === 0) {
     el.innerHTML = `<div class="empty-state"><p>No heads found for this event.</p></div>`;
     return;
   }
@@ -593,7 +603,12 @@ async function loadGeneralHeadsEntry() {
   const el = document.getElementById('general-heads-entry');
   if (!el) return;
 
-  if (error || !data || data.length === 0) {
+  if (error) {
+    console.error('loadGeneralHeadsEntry failed:', error.message);
+    el.innerHTML = `<p style="color:#D32F2F;font-size:13px;">Could not load general heads (${error.message}). Please refresh.</p>`;
+    return;
+  }
+  if (!data || data.length === 0) {
     el.innerHTML = `<p style="color:var(--text-muted);font-size:13px;">No general heads found.</p>`;
     return;
   }

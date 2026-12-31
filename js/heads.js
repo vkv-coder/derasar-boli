@@ -712,7 +712,11 @@ async function loadGeneralHeadsList() {
   const el = document.getElementById('general-heads-list');
   if (!el) return;
 
-  if (error || !data || data.length === 0) {
+  if (error) {
+    el.innerHTML = `<p class="error-msg">Could not load donation heads. Please try again. (Do NOT re-add heads from the Master List until this loads correctly.)</p>`;
+    return;
+  }
+  if (!data || data.length === 0) {
     el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔷</div><p>No heads yet. Use "+ Add" in the Master List above.</p></div>`;
     return;
   }
